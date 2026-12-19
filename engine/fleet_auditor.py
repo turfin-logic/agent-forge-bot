@@ -17,6 +17,12 @@ from typing import Callable, Dict, List, Optional
 
 USER_AGENT = "AgentForgeBot/1.0 (+https://github.com/turfin-logic/agent-forge-bot)"
 
+# Manually managed / production-frozen repos that Agent Forge must never flag or touch
+DEFAULT_IGNORE_REPOS = frozenset({
+    "cuberun",
+    "turfin-logic/cuberun",
+})
+
 
 def _gh_get(url: str, token: str = "", timeout: int = 15):
     headers = {"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"}
@@ -41,10 +47,12 @@ def audit_github_fleet(
     owner: str,
     token: str = "",
     max_repos: int = 12,
+    ignore_repos: Optional[set] = None,
     fetcher: Optional[Callable[[str, str], object]] = None,
 ) -> List[Dict]:
     """Audits an owner's non-fork repositories and flags concrete practical upgrade gaps."""
     get_fn = fetcher or _gh_get
+    ignored = {x.strip().lower() for x in (ignore_repos or set())} | set(DEFAULT_IGNORE_REPOS)
     try:
         repos = get_fn(f"https://api.github.com/users/{owner}/repos?sort=pushed&per_page=30", token)
     except Exception as exc:
@@ -54,6 +62,10 @@ def audit_github_fleet(
     audited: List[Dict] = []
     for r in (repos or []):
         if r.get("fork") or r.get("archived"):
+            continue
+        r_name = str(r.get("name") or "").strip().lower()
+        r_full = str(r.get("full_name") or "").strip().lower()
+        if r_name in ignored or r_full in ignored:
             continue
         if len(audited) >= max_repos:
             break
