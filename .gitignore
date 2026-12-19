@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+vault/latest_forge_brief.md
+vault/latest_forge_audit.json
+.env

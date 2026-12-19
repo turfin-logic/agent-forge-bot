@@ -1,0 +1,46 @@
+name: Agent Forge Autonomous Fleet Audit & Upgrade Patrol
+
+on:
+  schedule:
+    # Every Monday & Thursday at 9:00 AM IST (03:30 UTC)
+    - cron: "30 3 * * 1,4"
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  audit-and-forge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run Offline Unit Tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Audit Fleet & Hunt Practical MCP/Agent Upgrades
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FORGE_OWNER: ${{ github.repository_owner }}
+        run: python agent_forge.py --audit --owner "$FORGE_OWNER" --max-repos 12
+
+      - name: Publish Fleet Upgrade Blueprint Issue
+        if: github.event_name != 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TODAY=$(date -u +%Y-%m-%d)
+          TITLE="🛠️ [AGENT FORGE] Fleet Audit & Practical Upgrade Blueprints ($TODAY)"
+          if [ -f vault/latest_forge_brief.md ]; then
+            EXISTING=$(gh issue list --search "$TITLE" --json title --jq '.[].title' | head -n 1 || true)
+            if [ -z "$EXISTING" ]; then
+              gh issue create --title "$TITLE" --body-file vault/latest_forge_brief.md
+            fi
+          fi
